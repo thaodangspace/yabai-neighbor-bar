@@ -43,7 +43,7 @@ enum NeighborSelector {
         }
 
         let displaySpaces = snapshot.spaces
-            .filter { $0.display == focusedDisplay.id }
+            .filter { $0.display == focusedDisplay.index }
             .sorted { lhs, rhs in
                 lhs.index == rhs.index ? lhs.id < rhs.id : lhs.index < rhs.index
             }

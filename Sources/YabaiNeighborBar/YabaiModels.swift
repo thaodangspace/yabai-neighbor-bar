@@ -10,7 +10,7 @@ import Foundation
 /// Schema notes (verified against yabai v7.1.25, 2026-10-03):
 /// - A Space has both an `id` (stable unique id) and an `index` (per-display
 ///   ordered position). `Display.spaces` and `Window.space` reference the
-///   Space `index`, while `Space.display` references the Display `id`.
+///   Space `index`, while `Space.display` references the Display `index`.
 /// - Space `index` values are unique across the machine; the focused display's
 ///   spaces are still sorted explicitly by `index` for determinism.
 

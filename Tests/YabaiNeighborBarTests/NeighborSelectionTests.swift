@@ -112,6 +112,15 @@ final class NeighborSelectionTests: XCTestCase {
         XCTAssertEqual(selection.last?.isCurrent, true)
     }
 
+    func testDisplayIndexDiffersFromDisplayID() {
+        let snapshot = makeSnapshot(
+            displays: [YabaiDisplay(id: 3, index: 1, hasFocus: true)],
+            spaces: [space(11, index: 1, display: 1, focus: true, windows: [])],
+            windows: []
+        )
+        XCTAssertEqual(NeighborSelector.select(from: snapshot).map(\.index), [1])
+    }
+
     func testNoFocusedDisplayYieldsEmptySelection() {
         let snapshot = makeSnapshot(
             displays: [display(1, focus: false), display(2, focus: false)],
