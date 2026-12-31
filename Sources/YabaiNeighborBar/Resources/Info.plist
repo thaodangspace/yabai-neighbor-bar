@@ -5,6 +5,7 @@
 <key>CFBundleDisplayName</key><string>Yabai Neighbor Bar</string>
 <key>CFBundleIdentifier</key><string>dev.local.YabaiNeighborBar</string>
 <key>CFBundleExecutable</key><string>YabaiNeighborBar</string>
+<key>CFBundleIconFile</key><string>AppIcon.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>LSUIElement</key><true/>
 <key>NSHighResolutionCapable</key><true/>
