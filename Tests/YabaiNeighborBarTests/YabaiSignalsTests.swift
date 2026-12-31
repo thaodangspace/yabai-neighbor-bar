@@ -3,6 +3,14 @@ import Darwin
 @testable import YabaiNeighborBar
 
 final class YabaiSignalsTests: XCTestCase {
+    func testSignalRepairOnlyAddsMissingLabels() {
+        let labels = Set(YabaiSignals.missingSignals(pid: 42, installed: []).map { $0.1 })
+        XCTAssertEqual(labels.count, 14)
+        XCTAssertTrue(YabaiSignals.missingSignals(pid: 42, installed: labels).isEmpty)
+        let partial = labels.subtracting(["yabai-neighbor-bar-42-space_changed"])
+        XCTAssertEqual(YabaiSignals.missingSignals(pid: 42, installed: partial).map { $0.0 }, ["space_changed"])
+    }
+
     func testOwnerPIDParsesLabelsAndFIFOs() {
         XCTAssertEqual(YabaiSignals.ownerPID("yabai-neighbor-bar-25507-space_changed"), 25507)
         XCTAssertEqual(YabaiSignals.ownerPID("yabai-neighbor-bar-25507.fifo"), 25507)

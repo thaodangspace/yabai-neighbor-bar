@@ -31,15 +31,30 @@ final class RefreshCoordinatorTests: XCTestCase {
             }
             outcomes.fulfill()
         }
-        coordinator.refresh()
-        coordinator.refresh()
-        coordinator.refresh()
+        for _ in 0..<10_000 { coordinator.refresh() }
         await fulfillment(of: [outcomes], timeout: 3)
         XCTAssertEqual(results, ["failure", "success"])
         let (calls, maximum) = await probe.counts()
         XCTAssertEqual(calls, 2)
         XCTAssertEqual(maximum, 1)
         coordinator.stop()
+    }
+
+    func testResourceSampleAndProtection() throws {
+        let sample = try XCTUnwrap(ResourceSample())
+        XCTAssertGreaterThan(sample.descriptors, 0)
+        XCTAssertGreaterThan(sample.footprint, 0)
+        XCTAssertGreaterThan(sample.threads, 0)
+        var guardrail = LoadGuard()
+        for _ in 0..<2 { guardrail.observe(cpu: 6, bytes: 0) }
+        XCTAssertFalse(guardrail.reduced)
+        guardrail.observe(cpu: 0, bytes: 110 * 1024 * 1024)
+        XCTAssertTrue(guardrail.reduced)
+        guardrail.observe(cpu: 3, bytes: 0)
+        XCTAssertTrue(guardrail.reduced)
+        guardrail.observe(cpu: 1, bytes: 0)
+        XCTAssertFalse(guardrail.reduced)
+        XCTAssertEqual([0, 1, 2, 3, 100].map { RefreshCoordinator<Int>.delay(failures: $0) }, [0, 1, 2, 4, 120])
     }
 
     func testStopDiscardsInflightResult() async {

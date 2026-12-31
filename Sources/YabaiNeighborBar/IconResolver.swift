@@ -76,6 +76,7 @@ final class IconResolver {
             image: running.icon ?? makeFallback(),
             isFallback: running.icon == nil
         )
+        if cache.count >= 128, let victim = cache.keys.first { cache.removeValue(forKey: victim) }
         cache[pid] = entry
         return ResolvedIcon(image: entry.image, isFallback: entry.isFallback)
     }
@@ -83,6 +84,10 @@ final class IconResolver {
     /// Drops the cached entry for one PID (e.g. when its last window disappears).
     func invalidate(pid: pid_t) {
         cache.removeValue(forKey: pid)
+    }
+
+    func retainOnly(_ pids: Set<pid_t>) {
+        cache = cache.filter { pids.contains($0.key) }
     }
 
     func invalidateAll() {

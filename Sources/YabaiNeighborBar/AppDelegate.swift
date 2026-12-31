@@ -18,6 +18,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
+        Performance.previous = ResourceSample()
+        Performance.probeMainQueue()
         coordinator = RefreshCoordinator(fetch: {
             // Re-detect every time so installing/restarting yabai can recover
             // without requiring the menu-bar app to restart.
@@ -29,7 +31,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         signals.start { [weak self] in self?.coordinator?.refresh() }
         coordinator?.refresh()
         signalTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
-            _ = MainActor.assumeIsolated { Task { await self?.signals.install() } }
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                Performance.report(cache: self.iconResolver.cachedProcessCount)
+                if Performance.load.reduced { self.iconResolver.invalidateAll() }
+                else { Task { await self.signals.install() } }
+            }
         }
         timer = Timer.scheduledTimer(withTimeInterval: Self.refreshInterval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.coordinator?.refresh() }
@@ -54,6 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func accept(_ result: Result<YabaiSnapshot, Error>) {
         switch result {
         case let .success(snapshot):
+            iconResolver.retainOnly(Set(snapshot.windows.compactMap { pid_t(exactly: $0.pid) }))
             let selection = NeighborSelector.select(from: snapshot)
             guard !selection.isEmpty else {
                 showError("No focused Space reported by yabai")

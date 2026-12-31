@@ -5,7 +5,7 @@ import Darwin
 /// yabai writes to a private FIFO on changes; the app re-queries the snapshot.
 @MainActor
 final class YabaiSignals {
-    private let events = ["space_changed", "space_created", "space_destroyed", "space_moved", "display_changed", "display_added", "display_removed", "window_created", "window_destroyed", "window_moved", "window_minimized", "window_deminimized", "application_launched", "application_terminated"]
+    nonisolated static let events = ["space_changed", "space_created", "space_destroyed", "space_moved", "display_changed", "display_added", "display_removed", "window_created", "window_destroyed", "window_moved", "window_minimized", "window_deminimized", "application_launched", "application_terminated"]
     private let pid = ProcessInfo.processInfo.processIdentifier
     private let runner = ProcessYabaiRunner()
     private var source: DispatchSourceRead?
@@ -24,7 +24,7 @@ final class YabaiSignals {
         source.setEventHandler { [weak self] in
             guard let self else { return }
             var buffer = [UInt8](repeating: 0, count: 4096)
-            while read(self.descriptor, &buffer, buffer.count) > 0 {}
+            guard read(self.descriptor, &buffer, buffer.count) > 0, !Performance.load.reduced else { return }
             // yabai can emit space_changed before its query snapshot settles.
             self.refreshWork?.cancel()
             let work = DispatchWorkItem { refresh() }
@@ -38,19 +38,22 @@ final class YabaiSignals {
 
     /// Reinstall after yabai restarts; the slower polling timer also provides recovery.
     func install() async {
-        guard !stopped, !installing, let client = YabaiClient.detect() else { return }
+        guard descriptor >= 0, !stopped, !installing, let client = YabaiClient.detect() else { return }
         installing = true
         defer { installing = false }
-        await removeStaleSignals(client: client)
-        for event in events {
-            guard !stopped else { return }
-            let label = "yabai-neighbor-bar-\(pid)-\(event)"
-            _ = try? await runner.run(executableURL: client.executableURL,
-                                      arguments: ["-m", "signal", "--remove", label], timeout: 5)
+        guard let installed = await reconcile(client: client) else { return }
+        for (event, label) in Self.missingSignals(pid: pid, installed: installed) {
             guard !stopped else { return }
             _ = try? await runner.run(executableURL: client.executableURL,
                                       arguments: ["-m", "signal", "--add", "event=\(event)",
                                                   "label=\(label)", "action=\(Self.signalAction(fifoPath: fifoPath))"], timeout: 5)
+        }
+    }
+
+    nonisolated static func missingSignals(pid: pid_t, installed: Set<String>) -> [(String, String)] {
+        events.compactMap { event in
+            let label = "yabai-neighbor-bar-\(pid)-\(event)"
+            return installed.contains(label) ? nil : (event, label)
         }
     }
 
@@ -65,7 +68,7 @@ final class YabaiSignals {
         // Must finish before the process exits: a detached task never gets to run
         // from applicationWillTerminate, which leaked one signal set per launch.
         guard let client = YabaiClient.detect() else { return }
-        for event in events {
+        for event in Self.events {
             Self.runSync(client.executableURL, ["-m", "signal", "--remove", "yabai-neighbor-bar-\(pid)-\(event)"])
         }
     }
@@ -89,15 +92,19 @@ final class YabaiSignals {
     }
 
     /// Signals left by instances that crashed or were killed without running `stop()`.
-    private func removeStaleSignals(client: YabaiClient) async {
+    private func reconcile(client: YabaiClient) async -> Set<String>? {
         guard let result = try? await runner.run(executableURL: client.executableURL,
                                                   arguments: ["-m", "signal", "--list"], timeout: 5),
-              let list = try? JSONSerialization.jsonObject(with: result.stdout) as? [[String: Any]] else { return }
-        for case let label as String in list.compactMap({ $0["label"] }) {
+              result.exitCode == 0,
+              let list = try? JSONSerialization.jsonObject(with: result.stdout) as? [[String: Any]] else { return nil }
+        let labels = Set(list.compactMap { $0["label"] as? String })
+        for label in labels {
+            guard !stopped else { return nil }
             guard let owner = Self.ownerPID(label), owner != pid, !Self.isAlive(owner) else { continue }
             _ = try? await runner.run(executableURL: client.executableURL,
                                       arguments: ["-m", "signal", "--remove", label], timeout: 5)
         }
+        return labels
     }
 
     private static func removeStaleFIFOs(except pid: pid_t) {

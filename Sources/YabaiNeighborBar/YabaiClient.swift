@@ -147,8 +147,14 @@ struct YabaiClient: Sendable {
 final class ProcessYabaiRunner: YabaiCommandRunning, @unchecked Sendable {
     func run(executableURL: URL, arguments: [String], timeout: TimeInterval) async throws -> ProcessResult {
         let session = ProcessSession(executableURL: executableURL, arguments: arguments)
-        return try await withCheckedThrowingContinuation { continuation in
-            session.start(continuation: continuation, timeout: timeout)
+        Performance.commands.withLock { $0.runs += 1 }
+        do {
+            return try await withCheckedThrowingContinuation { continuation in
+                session.start(continuation: continuation, timeout: timeout)
+            }
+        } catch YabaiClientError.timedOut {
+            Performance.commands.withLock { $0.timeouts += 1 }
+            throw YabaiClientError.timedOut
         }
     }
 }

@@ -56,6 +56,18 @@ final class IconResolverTests: XCTestCase {
         XCTAssertEqual(provider.requestedPIDs, [42, 42])
     }
 
+    func testCacheBoundAndPruning() {
+        let provider = StubRunningApplications()
+        let resolver = IconResolver(provider: provider, makeFallback: makeImage)
+        for pid: pid_t in 1...500 {
+            provider.applications[pid] = RunningApplicationIcon(bundleIdentifier: "test", icon: makeImage())
+            _ = resolver.icon(forPID: pid)
+        }
+        XCTAssertEqual(resolver.cachedProcessCount, 128)
+        resolver.retainOnly([500])
+        XCTAssertEqual(resolver.cachedProcessCount, 1)
+    }
+
     func testDistinctPIDsAreResolvedIndependently() {
         let provider = StubRunningApplications()
         let iconA = makeImage()
